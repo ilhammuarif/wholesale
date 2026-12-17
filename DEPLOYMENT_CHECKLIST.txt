@@ -1,0 +1,11 @@
+CHECKLIST DEPLOYMENT
+[ ] Ekstrak ZIP proyek.
+[ ] Buat repository GitHub baru (Public).
+[ ] Upload app.py, requirements.txt, README.md, dan folder data/.
+[ ] Buka Streamlit Community Cloud.
+[ ] Sign in dengan GitHub.
+[ ] Create app -> pilih repository dan branch main.
+[ ] Main file path: app.py
+[ ] Deploy dan tunggu proses build selesai.
+[ ] Uji semua menu dan fitur upload/download.
+[ ] Salin URL aplikasi untuk dikumpulkan kepada dosen.

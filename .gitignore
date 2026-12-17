@@ -1,0 +1,10 @@
+.env
+.env.*
+serviceAccountKey.json
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+Thumbs.db
