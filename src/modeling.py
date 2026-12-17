@@ -140,7 +140,9 @@ def run_cv_benchmark(data: pd.DataFrame, seed: int) -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values("F1-Score", ascending=False).reset_index(drop=True)
 
 
-def evaluate_selected_classifier(data: pd.DataFrame, model_name: str, test_size: float, seed: int) -> dict:
+def evaluate_selected_classifier(
+    data: pd.DataFrame, model_name: str, test_size: float, seed: int, threshold: float = 0.50
+) -> dict:
     """Melatih dan mengevaluasi satu model terpilih pada stratified train-test split."""
     x = data[SPEND_COLS + ["Region"]]
     y = (data["Channel"] == 2).astype(int)
@@ -153,8 +155,8 @@ def evaluate_selected_classifier(data: pd.DataFrame, model_name: str, test_size:
     pipe = build_classification_pipeline(estimator)
     pipe.fit(x_train, y_train)
 
-    y_pred = pipe.predict(x_test)
     y_prob = pipe.predict_proba(x_test)[:, 1]
+    y_pred = (y_prob >= threshold).astype(int)
 
     fpr, tpr, _ = roc_curve(y_test, y_prob)
     cm = confusion_matrix(y_test, y_pred)
@@ -188,3 +190,55 @@ def evaluate_selected_classifier(data: pd.DataFrame, model_name: str, test_size:
         "n_train": len(x_train),
         "n_test": len(x_test),
     }
+
+
+def compute_pca_analysis(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Menghitung variansi yang dijelaskan PCA pada fitur pengeluaran (log1p + StandardScaler)."""
+    x_log = np.log1p(data[SPEND_COLS])
+    x_scaled = StandardScaler().fit_transform(x_log)
+    pca = PCA(n_components=len(SPEND_COLS))
+    pca.fit(x_scaled)
+
+    var_df = pd.DataFrame(
+        {
+            "Komponen": [f"PC{i}" for i in range(1, len(SPEND_COLS) + 1)],
+            "Variansi (%)": pca.explained_variance_ratio_ * 100,
+            "Kumulatif (%)": np.cumsum(pca.explained_variance_ratio_) * 100,
+        }
+    )
+    loadings_df = pd.DataFrame(
+        pca.components_.T,
+        index=SPEND_COLS,
+        columns=[f"PC{i}" for i in range(1, len(SPEND_COLS) + 1)],
+    )
+    return var_df, loadings_df
+
+
+def train_full_classifier(data: pd.DataFrame, model_name: str, seed: int) -> Pipeline:
+    """Melatih model pada seluruh data bersih untuk inferensi pelanggan baru atau batch CSV."""
+    x = data[SPEND_COLS + ["Region"]]
+    y = (data["Channel"] == 2).astype(int)
+    pipe = build_classification_pipeline(get_classifier_candidates(seed)[model_name])
+    pipe.fit(x, y)
+    return pipe
+
+
+def compare_models_on_sample(data: pd.DataFrame, sample: pd.DataFrame, seed: int, threshold: float) -> pd.DataFrame:
+    """Membandingkan probabilitas prediksi dari seluruh 6 model kandidat untuk satu pelanggan."""
+    x = data[SPEND_COLS + ["Region"]]
+    y = (data["Channel"] == 2).astype(int)
+    rows = []
+    for name, est in get_classifier_candidates(seed).items():
+        pipe = build_classification_pipeline(est)
+        pipe.fit(x, y)
+        prob_retail = float(pipe.predict_proba(sample)[0, 1])
+        pred_label = "Retail" if prob_retail >= threshold else "Horeca"
+        rows.append(
+            {
+                "Model": name,
+                "Prob. Horeca": 1.0 - prob_retail,
+                "Prob. Retail": prob_retail,
+                "Keputusan": pred_label,
+            }
+        )
+    return pd.DataFrame(rows)
